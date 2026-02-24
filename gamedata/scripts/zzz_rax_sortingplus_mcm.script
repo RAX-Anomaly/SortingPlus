@@ -121,9 +121,16 @@ end
 local ui_catagories = {}
 local item_order = {}
 local kind_overrides = {}
+-- ab_w/ab_h: cached sec => icon width/height, e.g. {bolt=1, swiss_knife=1, prt_w_barrel_1=3}
+--            should be named sec_to_width, sec_to_height
+-- ab_k: cached sec => kind, e.g. { bolt="w_misc", swiss_knife="i_tool", prt_w_barrel_1="i_part" }
+--       should be named sec_to_kind
 local ab_w, ab_h, ab_k = {}, {}, {}
 local a_sec, a_w, a_h, a_k = nil, nil, nil, nil
 local b_sec, b_w, b_h, b_k = nil, nil, nil, nil
+-- cached sec => kind_to_order[get_sort_kind(sec)] sort order e.g.
+-- {bolt=1, swiss_knife=5, prt_w_barrel_1=13}
+local sec_to_kind_order = {}
 
 function loadsettings()
     -- here we test to make sure ui_mcm exists before trying to call it's get function.
@@ -144,6 +151,8 @@ function loadsettings()
         USEFUNCTORS = ui_mcm.get("SortingPlus/usefunctors")
         item_order = {} --clear the cached item order since user may have changed those
         ab_k = {} -- (dis/en)able junk/favs sorting requires this to be cleared.
+        -- clear sort order cache in case user changed item overrides in ltx and toggled useltx
+        sec_to_kind_order = {}
 
         -- use the function to read the lxt if set to
         if ui_mcm.get("SortingPlus/useltx") == true then
@@ -249,7 +258,46 @@ function get_sort_kind(sec)
     return  magazine_binder and magazine_binder.is_magazine(sec) and "mags" or kind_overrides[sec] or SYS_GetParam(0, sec, "kind", "na")
 end
 
+function precompute_for_sort(t)
+    for k, _ in pairs(t) do
+        local obj = t[k]
+        local sec = t[k] ---@type string
 
+        if type(sec) ~= "string" then
+            sec = obj:section()
+        end
+
+        if not ab_w[sec] or not ab_h[sec] then
+            -- Need to use utils_xml.get_item_axis() in case there is an icon_override.
+            -- Otherwise would use SYS_GetParam for width/height directly for caching.
+            local axis = utils_xml.get_item_axis(sec, 1)
+            ab_w[sec] = axis.w
+            ab_h[sec] = axis.h
+        end
+
+        if not ab_k[sec] then
+            -- cache kind
+            -- kind can be for example:
+            --    bolt => "w_misc"
+            --    swiss_knife => "i_tool"
+            --    prt_w_barrel_1 => "i_part"
+            ab_k[sec] = get_sort_kind(sec)
+        end
+
+        if not sec_to_kind_order[sec] then
+            local kind = ab_k[sec]
+            local order = item_order[kind]
+
+            if not order then
+                -- we don't have an order for this item kind?
+                -- set sec's kind to "na"
+                ab_k[sec] = "na"
+                order = item_order["na"]
+            end
+            sec_to_kind_order[sec] = order
+        end
+    end
+end
 
 
 function sort_info(asec, bsec)
@@ -329,34 +377,73 @@ function sort_by_size(t, a, b)
 end
 
 function sort_by_kind(t, a, b)
-	local a_o,b_o
-	if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]] or SORTJUNK and junk_itms[t[a]]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]] or SORTJUNK and junk_itms[t[b]]] or false
-    else
-        sort_info(t[a]:section(), t[b]:section())
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]:section()] or SORTJUNK and junk_itms[t[a]:section()]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]:section()] or SORTJUNK and junk_itms[t[b]:section()]] or false
-		
-        if magazine_binder then
-            if magazine_binder.is_carried_mag(t[a]:id()) then
-                a_k = item_order["loadout"]
-            end
+    -- HOT LOOP
+    a = t[a]
+    b = t[b]
+    local sec_a = a
+    local sec_b = b
 
-            if magazine_binder.is_carried_mag(t[b]:id()) then
-                b_k = item_order["loadout"]
-            end
+    -- Normalize both a_val and b_val to be section strings.
+    -- unsure if it's possible for the table to have a mix of
+    -- both strings and objects (showcase and non-showcase cell) so
+    -- to be safe normalize separately.
+    if (type(sec_a) ~= "string") then
+        -- a_sec = sec_to_name[a]
+        sec_a = a:section()
+    end
+    if (type(sec_b) ~= "string") then
+        -- b_sec = sec_to_name[b]
+        sec_b = b:section()
+    end
+
+    local a_kind_order = sec_to_kind_order[sec_a]
+    local b_kind_order = sec_to_kind_order[sec_b]
+    if (magazine_binder and type(a) ~= "string" and type(b) ~= "string") then
+        if magazine_binder.is_carried_mag(a:id()) then
+            a_kind_order = item_order["loadout"]
+        end
+
+        if magazine_binder.is_carried_mag(b:id()) then
+            b_kind_order = item_order["loadout"]
         end
     end
-	if a_o ~= b_o then --if the overrides are equal sort by the actual kind
-		a_k = a_o or a_k --otherwise sort by the overide if it exists or the orginal kind
-		b_k = b_o or b_k
-	end
-	
-    if a_k == b_k then return sort_by_size(t, a, b) end
 
-    return a_k < b_k
+    local a_override_kind_order = item_order
+        [SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or
+        false
+    local b_override_kind_order = item_order
+        [SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or
+        false
+
+    if (a_override_kind_order ~= b_override_kind_order) then
+        --if the overrides are equal sort by the actual kind
+        --otherwise sort by the overide if it exists or the orginal kind
+        a_kind_order = a_override_kind_order or a_kind_order
+        b_kind_order = b_override_kind_order or b_kind_order
+    end
+
+    if (a_kind_order == b_kind_order) then
+        -- kind is same -> sort by size
+        -- inlined sort_by_size
+        if (ab_w[sec_a] == ab_w[sec_b]) then
+            if (ab_h[sec_a] == ab_h[sec_b]) then
+                if (sec_a == sec_b) then
+                    if (type(a) == "string") then return false end
+
+                    return a:id() > b:id()
+                end
+                -- alphaptic order
+
+                return sec_a < sec_b
+            end
+
+            return ab_h[sec_a] > ab_h[sec_b]
+        end
+
+        return ab_w[sec_a] > ab_w[sec_b]
+    end
+
+    return a_kind_order < b_kind_order
 end
 
 function sort_by_index(t, a, b)
@@ -455,9 +542,17 @@ function utils_ui.UICellContainer.FindFreeCell(self, obj, sec)
         sec = obj and obj:section()
     end
 
-	axis = utils_xml.get_item_axis(sec,1)
-	local w = axis.w
-	local h = axis.h
+    -- use cached width/height from precomputation if available
+    -- to avoid relatively heavy read (this is a hot path)
+    -- assumption: icon_override (overridden get_item_axis from other mods) doesn't change during gameplay
+    local w = ab_w[sec]
+    local h = ab_h[sec]
+    if (not w or not h) then
+        local axis = utils_xml.get_item_axis(sec,1)
+        w = axis.w
+        h = axis.h
+    end
+
     -- Avoid icons that don't fit
     if w > self.cols then return false end
 
@@ -486,6 +581,44 @@ function utils_ui.UICellContainer.FindFreeCell(self, obj, sec)
     self:Grow()
 
     return self:FindFreeCell(obj, sec)
+end
+
+-- override Reinit to call precompute before sort
+function utils_ui.UICellContainer:Reinit(t, tf)
+
+	self:Reset()
+
+	-- If no inventory is passed, this function will just clear cells
+	if (not t) then
+		return
+	end
+
+	-- Create cells
+	self.ignore_scroll = true
+	self:Print(nil, "Reset | START Number of cells: %s", #self.cell)
+
+	local sort_order = self:GetSortMethod()
+
+    -- SortingPlus patch begin
+    if (sort_order == sort_by_kind) then
+        precompute_for_sort(t)
+    end
+    -- SortingPlus patch end
+
+	if self.showcase then
+		for i,sec in spairs(t, sort_order) do
+			self:AddItem(nil,sec, tf and tf[i])
+		end
+	else
+		for i,obj in spairs(t, sort_order) do
+			self:AddItem(obj, nil, tf and tf[i])
+		end
+	end
+
+	self.ignore_scroll = false
+	self:Print(nil, "Reset | END Number of cells: %s", #self.cell)
+
+	self:Scroll_Reinit()
 end
 
 utils_ui.UICellContainer.OnKeyboardBase = utils_ui.UICellContainer.OnKeyboard --make a copy of the original version
