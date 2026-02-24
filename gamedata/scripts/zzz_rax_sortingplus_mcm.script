@@ -451,64 +451,79 @@ function sort_by_index(t, a, b)
 end
 
 function sort_by_sizekind(t, a, b)
- 	local a_o,b_o
-	if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]] or SORTJUNK and junk_itms[t[a]]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]] or SORTJUNK and junk_itms[t[b]]] or false
-    else
-        sort_info(t[a]:section(), t[b]:section())
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]:section()] or SORTJUNK and junk_itms[t[a]:section()]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]:section()] or SORTJUNK and junk_itms[t[b]:section()]] or false
-		
-        if magazine_binder then
-            if magazine_binder.is_carried_mag(t[a]:id()) then
-                a_o = item_order["loadout"]
-            end
+    -- HOT LOOP
+    a = t[a]
+    b = t[b]
+    local sec_a = a
+    local sec_b = b
 
-            if magazine_binder.is_carried_mag(t[b]:id()) then
-                b_o = item_order["loadout"]
-            end
+    -- normalize both a_val and b_val to be strings
+    if (type(sec_a) ~= "string") then
+        -- a_sec = sec_to_name[a]
+        sec_a = a:section()
+    end
+    if (type(sec_b) ~= "string") then
+        -- b_sec = sec_to_name[b]
+        sec_b = b:section()
+    end
+
+    local a_kind_order = sec_to_kind_order[sec_a]
+    local b_kind_order = sec_to_kind_order[sec_b]
+    if (magazine_binder and type(a) ~= "string" and type(b) ~= "string") then
+        if magazine_binder.is_carried_mag(a:id()) then
+            a_kind_order = item_order["loadout"]
+        end
+
+        if magazine_binder.is_carried_mag(b:id()) then
+            b_kind_order = item_order["loadout"]
         end
     end
 
-	if a_o ~= b_o then --if the overrides are equal sort by the actual kind
-		a_k = a_o or a_k --otherwise sort by the overide if it exists or the orginal kind
-		b_k = b_o or b_k
-	end
- 
+    local a_override_kind_order = item_order
+        [SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or
+        false
+    local b_override_kind_order = item_order
+        [SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or
+        false
 
+    if (a_override_kind_order ~= b_override_kind_order) then
+        --if the overrides are equal sort by the actual kind
+        --otherwise sort by the overide if it exists or the orginal kind
+        a_kind_order = a_override_kind_order or a_kind_order
+        b_kind_order = b_override_kind_order or b_kind_order
+    end
 
  -- Comparison
     --printf("%s - %s", a_sec, b_sec)
 	-- override wins first
-	if not (a_o or b_o) then
+	if not (a_override_kind_order or b_override_kind_order) then
 		--\\ bigger width wins
-		if (a_w == b_w) then
+		if (ab_w[sec_a] == ab_w[sec_b]) then
 			--\\ bigger height wins
-			if (a_h == b_h) then
+			if (ab_h[sec_a] == ab_h[sec_b]) then
 				--\\ important kind wins
-				if a_k == b_k then
+				if a_kind_order == b_kind_order then
 					--\\ alphaptic order wins
-					if (a_sec == b_sec) then
+					if (sec_a == sec_b) then
 						--\\ better condition wins
-						if (type(t[a]) == "string") then return false end --true
+                        -- not an obj (showcase) -> can't get condition -> just return false
+						if (type(a) == "string") then return false end
 
-						return t[a]:condition() > t[b]:condition()
+						return a:condition() > b:condition()
 					end
 
-					return a_sec < b_sec
+					return sec_a < sec_b
 				end
 
-				return a_k < b_k
+				return a_kind_order < b_kind_order
 			end
 
-			return a_h > b_h
+			return ab_h[sec_a] > ab_h[sec_b]
 		end
 		
-		return a_w > b_w
+		return ab_w[sec_a] > ab_w[sec_b]
 	end
-	return a_k < b_k
+	return a_kind_order < b_kind_order
 end
 
 function sort_by_props(t, a, b)
@@ -600,7 +615,7 @@ function utils_ui.UICellContainer:Reinit(t, tf)
 	local sort_order = self:GetSortMethod()
 
     -- SortingPlus patch begin
-    if (sort_order == sort_by_kind) then
+    if (sort_order == sort_by_kind or sort_order == sort_by_sizekind) then
         precompute_for_sort(t)
     end
     -- SortingPlus patch end
