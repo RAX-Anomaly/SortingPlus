@@ -277,13 +277,8 @@ function sort_info(asec, bsec)
     b_w, b_h, b_k = get_sort_info(bsec)
 end
 
-function sort_by_size(t, a, b)
-    if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-    else
-        sort_info(t[a]:section(), t[b]:section())
-    end
-
+-- Used in sort_by_size and sort_by_kind, assumes sort_info has been called.
+function sort_by_size_internal(t, a, b)
     -- Comparison
     --printf("%s - %s", a_sec, b_sec)
     if (a_w == b_w) then
@@ -302,6 +297,16 @@ function sort_by_size(t, a, b)
     end
 
     return a_w > b_w
+end
+
+function sort_by_size(t, a, b)
+    if (type(t[a]) == "string") then
+        sort_info(t[a], t[b])
+    else
+        sort_info(t[a]:section(), t[b]:section())
+    end
+
+    return sort_by_size_internal(t, a, b)
 end
 
 function sort_by_kind(t, a, b)
@@ -330,7 +335,7 @@ function sort_by_kind(t, a, b)
 		b_k = b_o or b_k
 	end
 	
-    if a_k == b_k then return sort_by_size(t, a, b) end
+    if a_k == b_k then return sort_by_size_internal(t, a, b) end
 
     return a_k < b_k
 end
