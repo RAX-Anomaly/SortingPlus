@@ -250,55 +250,31 @@ function get_sort_kind(sec)
 end
 
 
+function get_sort_info(sec)
+    if ((not ab_w[sec]) or (not ab_h[sec])) then
+        local axis = utils_xml.get_item_axis(sec, 1)
+        ab_w[sec] = axis.w
+        ab_h[sec] = axis.h
+    end
 
+    if (not ab_k[sec]) then
+        ab_k[sec] = get_sort_kind(sec)
+
+        if (not item_order[ab_k[sec]]) then
+            ab_k[sec] = "na"
+        end
+    end
+
+    return ab_w[sec], ab_h[sec], item_order[ab_k[sec]]
+end
 
 function sort_info(asec, bsec)
-    ---	printf("Print table")
-    ---store_table(item_order)
     -- A
     a_sec = asec
-	axis = utils_xml.get_item_axis(a_sec,1)
-    if (not ab_w[a_sec]) then
-        ab_w[a_sec] = axis.w
-    end
-
-    if (not ab_h[a_sec]) then
-        ab_h[a_sec] = axis.h
-    end
-
-    if (not ab_k[a_sec]) then
-        ab_k[a_sec] = get_sort_kind(a_sec)
-
-        if (not item_order[ab_k[a_sec]]) then
-            ab_k[a_sec] = "na"
-        end
-    end
-
-    a_w = ab_w[a_sec]
-    a_h = ab_h[a_sec]
-    a_k = item_order[ab_k[a_sec]]
+    a_w, a_h, a_k = get_sort_info(asec)
     -- B
     b_sec = bsec
-	axis = utils_xml.get_item_axis(b_sec,1)
-    if (not ab_w[b_sec]) then
-        ab_w[b_sec] = axis.w
-    end
-
-    if (not ab_h[b_sec]) then
-        ab_h[b_sec] = axis.h
-    end
-
-    if (not ab_k[b_sec]) then
-        ab_k[b_sec] = get_sort_kind(b_sec)
-
-        if (not item_order[ab_k[b_sec]]) then
-            ab_k[b_sec] = "na"
-        end
-    end
-
-    b_w = ab_w[b_sec]
-    b_h = ab_h[b_sec]
-    b_k = item_order[ab_k[b_sec]]
+    b_w, b_h, b_k = get_sort_info(bsec)
 end
 
 function sort_by_size(t, a, b)
@@ -455,9 +431,14 @@ function utils_ui.UICellContainer.FindFreeCell(self, obj, sec)
         sec = obj and obj:section()
     end
 
-	axis = utils_xml.get_item_axis(sec,1)
-	local w = axis.w
-	local h = axis.h
+	local w = ab_w[sec]
+	local h = ab_h[sec]
+    if ((not w) or (not h)) then
+        axis = utils_xml.get_item_axis(sec,1)
+        w = axis.w
+        h = axis.h
+    end
+
     -- Avoid icons that don't fit
     if w > self.cols then return false end
 
