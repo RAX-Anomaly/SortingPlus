@@ -598,43 +598,27 @@ function utils_ui.UICellContainer.FindFreeCell(self, obj, sec)
     return self:FindFreeCell(obj, sec)
 end
 
--- override Reinit to call precompute before sort
-function utils_ui.UICellContainer:Reinit(t, tf)
+local original_UICellContainer_Reinit = utils_ui.UICellContainer.Reinit
 
-	self:Reset()
+--- Decorates UICellContainer:Reinit to precompute caches for our sorting
+--- methods before actually performing the sort.
+function sortingplus_UICellContainer_Reinit(self, t, tf)
+    -- No inventory -> being used to clear cells
+    if (not t) then
+        -- Quick exit to original fn to call reset
+        return original_UICellContainer_Reinit(self, t, tf)
+    end
 
-	-- If no inventory is passed, this function will just clear cells
-	if (not t) then
-		return
-	end
-
-	-- Create cells
-	self.ignore_scroll = true
-	self:Print(nil, "Reset | START Number of cells: %s", #self.cell)
-
-	local sort_order = self:GetSortMethod()
-
-    -- SortingPlus patch begin
+    local sort_order = self:GetSortMethod()
     if (sort_order == sort_by_kind or sort_order == sort_by_sizekind) then
         precompute_for_sort(t)
     end
-    -- SortingPlus patch end
 
-	if self.showcase then
-		for i,sec in spairs(t, sort_order) do
-			self:AddItem(nil,sec, tf and tf[i])
-		end
-	else
-		for i,obj in spairs(t, sort_order) do
-			self:AddItem(obj, nil, tf and tf[i])
-		end
-	end
-
-	self.ignore_scroll = false
-	self:Print(nil, "Reset | END Number of cells: %s", #self.cell)
-
-	self:Scroll_Reinit()
+    -- Now go do the sort.
+    return original_UICellContainer_Reinit(self, t, tf)
 end
+
+utils_ui.UICellContainer.Reinit = sortingplus_UICellContainer_Reinit
 
 utils_ui.UICellContainer.OnKeyboardBase = utils_ui.UICellContainer.OnKeyboard --make a copy of the original version
 tg_wait = 0
