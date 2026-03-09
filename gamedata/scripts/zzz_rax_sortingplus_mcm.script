@@ -309,33 +309,40 @@ function sort_by_size(t, a, b)
     return sort_by_size_internal(t, a, b)
 end
 
-function sort_by_kind(t, a, b)
-	local a_o,b_o
-	if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]] or SORTJUNK and junk_itms[t[a]]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]] or SORTJUNK and junk_itms[t[b]]] or false
-    else
-        sort_info(t[a]:section(), t[b]:section())
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]:section()] or SORTJUNK and junk_itms[t[a]:section()]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]:section()] or SORTJUNK and junk_itms[t[b]:section()]] or false
-		
-        if magazine_binder then
-            if magazine_binder.is_carried_mag(t[a]:id()) then
-                a_k = item_order["loadout"]
-            end
+function sort_by_kind(t, key_a, key_b)
+    local a = t[key_a]
+    local b = t[key_b]
 
-            if magazine_binder.is_carried_mag(t[b]:id()) then
-                b_k = item_order["loadout"]
-            end
+    local sec_a = a
+    local sec_b = b
+
+    -- Normalize both a_val and b_val to be section strings.
+    if (type(sec_a) ~= "string") then
+        sec_a = sec_a:section()
+    end
+    if (type(sec_b) ~= "string") then
+        sec_b = sec_b:section()
+    end
+
+    sort_info(sec_a, sec_b)
+    local a_o = item_order[SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or false
+    local b_o = item_order[SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or false
+
+    if (magazine_binder) then
+        if (type(a) ~= "string" and magazine_binder.is_carried_mag(a:id())) then
+            a_k = item_order["loadout"]
+        end
+        if (type(b) ~= "string" and magazine_binder.is_carried_mag(b:id())) then
+            b_k = item_order["loadout"]
         end
     end
+
 	if a_o ~= b_o then --if the overrides are equal sort by the actual kind
 		a_k = a_o or a_k --otherwise sort by the overide if it exists or the orginal kind
 		b_k = b_o or b_k
 	end
-	
-    if a_k == b_k then return sort_by_size_internal(t, a, b) end
+
+    if a_k == b_k then return sort_by_size_internal(t, key_a, key_b) end
 
     return a_k < b_k
 end
