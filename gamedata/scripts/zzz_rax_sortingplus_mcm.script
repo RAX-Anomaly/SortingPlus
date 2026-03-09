@@ -277,8 +277,13 @@ function sort_info(asec, bsec)
     b_w, b_h, b_k = get_sort_info(bsec)
 end
 
--- Used in sort_by_size and sort_by_kind, assumes sort_info has been called.
-function sort_by_size_internal(t, a, b)
+function sort_by_size(t, a, b)
+    if (type(t[a]) == "string") then
+        sort_info(t[a], t[b])
+    else
+        sort_info(t[a]:section(), t[b]:section())
+    end
+
     -- Comparison
     --printf("%s - %s", a_sec, b_sec)
     if (a_w == b_w) then
@@ -299,19 +304,9 @@ function sort_by_size_internal(t, a, b)
     return a_w > b_w
 end
 
-function sort_by_size(t, a, b)
-    if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-    else
-        sort_info(t[a]:section(), t[b]:section())
-    end
-
-    return sort_by_size_internal(t, a, b)
-end
-
-function sort_by_kind(t, key_a, key_b)
-    local a = t[key_a]
-    local b = t[key_b]
+function sort_by_kind(t, a, b)
+    a = t[a]
+    b = t[b]
 
     local sec_a = a
     local sec_b = b
@@ -324,7 +319,9 @@ function sort_by_kind(t, key_a, key_b)
         sec_b = sec_b:section()
     end
 
-    sort_info(sec_a, sec_b)
+    local a_w, a_h, a_k = get_sort_info(sec_a)
+    local b_w, b_h, b_k = get_sort_info(sec_b)
+
     local a_o = item_order[SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or false
     local b_o = item_order[SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or false
 
@@ -342,9 +339,27 @@ function sort_by_kind(t, key_a, key_b)
 		b_k = b_o or b_k
 	end
 
-    if a_k == b_k then return sort_by_size_internal(t, key_a, key_b) end
+    if (a_k ~= b_k) then
+        return a_k < b_k
+    end
 
-    return a_k < b_k
+    -- Inlined sort_by_size
+    if (a_w == b_w) then
+        if (a_h == b_h) then
+            if (sec_a == sec_b) then
+                if (type(a) == "string") then return false end
+
+                return a:id() > b:id()
+            end
+
+            -- alphabetical order
+            return sec_a < sec_b
+        end
+
+        return a_h > b_h
+    end
+
+    return a_w > b_w
 end
 
 function sort_by_index(t, a, b)
