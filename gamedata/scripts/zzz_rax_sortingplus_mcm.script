@@ -250,55 +250,31 @@ function get_sort_kind(sec)
 end
 
 
+function get_sort_info(sec)
+    if ((not ab_w[sec]) or (not ab_h[sec])) then
+        local axis = utils_xml.get_item_axis(sec, 1)
+        ab_w[sec] = axis.w
+        ab_h[sec] = axis.h
+    end
 
+    if (not ab_k[sec]) then
+        ab_k[sec] = get_sort_kind(sec)
+
+        if (not item_order[ab_k[sec]]) then
+            ab_k[sec] = "na"
+        end
+    end
+
+    return ab_w[sec], ab_h[sec], item_order[ab_k[sec]]
+end
 
 function sort_info(asec, bsec)
-    ---	printf("Print table")
-    ---store_table(item_order)
     -- A
     a_sec = asec
-	axis = utils_xml.get_item_axis(a_sec,1)
-    if (not ab_w[a_sec]) then
-        ab_w[a_sec] = axis.w
-    end
-
-    if (not ab_h[a_sec]) then
-        ab_h[a_sec] = axis.h
-    end
-
-    if (not ab_k[a_sec]) then
-        ab_k[a_sec] = get_sort_kind(a_sec)
-
-        if (not item_order[ab_k[a_sec]]) then
-            ab_k[a_sec] = "na"
-        end
-    end
-
-    a_w = ab_w[a_sec]
-    a_h = ab_h[a_sec]
-    a_k = item_order[ab_k[a_sec]]
+    a_w, a_h, a_k = get_sort_info(asec)
     -- B
     b_sec = bsec
-	axis = utils_xml.get_item_axis(b_sec,1)
-    if (not ab_w[b_sec]) then
-        ab_w[b_sec] = axis.w
-    end
-
-    if (not ab_h[b_sec]) then
-        ab_h[b_sec] = axis.h
-    end
-
-    if (not ab_k[b_sec]) then
-        ab_k[b_sec] = get_sort_kind(b_sec)
-
-        if (not item_order[ab_k[b_sec]]) then
-            ab_k[b_sec] = "na"
-        end
-    end
-
-    b_w = ab_w[b_sec]
-    b_h = ab_h[b_sec]
-    b_k = item_order[ab_k[b_sec]]
+    b_w, b_h, b_k = get_sort_info(bsec)
 end
 
 function sort_by_size(t, a, b)
@@ -329,34 +305,61 @@ function sort_by_size(t, a, b)
 end
 
 function sort_by_kind(t, a, b)
-	local a_o,b_o
-	if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]] or SORTJUNK and junk_itms[t[a]]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]] or SORTJUNK and junk_itms[t[b]]] or false
-    else
-        sort_info(t[a]:section(), t[b]:section())
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]:section()] or SORTJUNK and junk_itms[t[a]:section()]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]:section()] or SORTJUNK and junk_itms[t[b]:section()]] or false
-		
-        if magazine_binder then
-            if magazine_binder.is_carried_mag(t[a]:id()) then
-                a_k = item_order["loadout"]
-            end
+    a = t[a]
+    b = t[b]
 
-            if magazine_binder.is_carried_mag(t[b]:id()) then
-                b_k = item_order["loadout"]
-            end
+    local sec_a = a
+    local sec_b = b
+
+    -- Normalize both sec_a and sec_b to be section strings.
+    if (type(sec_a) ~= "string") then
+        sec_a = sec_a:section()
+    end
+    if (type(sec_b) ~= "string") then
+        sec_b = sec_b:section()
+    end
+
+    local a_w, a_h, a_k = get_sort_info(sec_a)
+    local b_w, b_h, b_k = get_sort_info(sec_b)
+
+    local a_o = item_order[SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or false
+    local b_o = item_order[SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or false
+
+    if (magazine_binder) then
+        if (type(a) ~= "string" and magazine_binder.is_carried_mag(a:id())) then
+            a_k = item_order["loadout"]
+        end
+        if (type(b) ~= "string" and magazine_binder.is_carried_mag(b:id())) then
+            b_k = item_order["loadout"]
         end
     end
+
 	if a_o ~= b_o then --if the overrides are equal sort by the actual kind
 		a_k = a_o or a_k --otherwise sort by the overide if it exists or the orginal kind
 		b_k = b_o or b_k
 	end
-	
-    if a_k == b_k then return sort_by_size(t, a, b) end
 
-    return a_k < b_k
+    if (a_k ~= b_k) then
+        return a_k < b_k
+    end
+
+    -- Inlined sort_by_size
+    if (a_w == b_w) then
+        if (a_h == b_h) then
+            if (sec_a == sec_b) then
+                if (type(a) == "string") then return false end
+
+                return a:id() > b:id()
+            end
+
+            -- alphabetical order
+            return sec_a < sec_b
+        end
+
+        return a_h > b_h
+    end
+
+    return a_w > b_w
 end
 
 function sort_by_index(t, a, b)
@@ -364,24 +367,32 @@ function sort_by_index(t, a, b)
 end
 
 function sort_by_sizekind(t, a, b)
- 	local a_o,b_o
-	if (type(t[a]) == "string") then
-        sort_info(t[a], t[b])
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]] or SORTJUNK and junk_itms[t[a]]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]] or SORTJUNK and junk_itms[t[b]]] or false
-    else
-        sort_info(t[a]:section(), t[b]:section())
-		a_o = item_order[SORTFAVS and favorite_itms[t[a]:section()] or SORTJUNK and junk_itms[t[a]:section()]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[t[b]:section()] or SORTJUNK and junk_itms[t[b]:section()]] or false
-		
-        if magazine_binder then
-            if magazine_binder.is_carried_mag(t[a]:id()) then
-                a_o = item_order["loadout"]
-            end
+    a = t[a]
+    b = t[b]
 
-            if magazine_binder.is_carried_mag(t[b]:id()) then
-                b_o = item_order["loadout"]
-            end
+    local sec_a = a
+    local sec_b = b
+
+    -- Normalize both sec_a and sec_b to be section strings.
+    if (type(sec_a) ~= "string") then
+        sec_a = sec_a:section()
+    end
+    if (type(sec_b) ~= "string") then
+        sec_b = sec_b:section()
+    end
+
+    local a_w, a_h, a_k = get_sort_info(sec_a)
+    local b_w, b_h, b_k = get_sort_info(sec_b)
+
+    local a_o = item_order[SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or false
+    local b_o = item_order[SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or false
+
+    if (magazine_binder) then
+        if (type(a) ~= "string" and magazine_binder.is_carried_mag(a:id())) then
+            a_k = item_order["loadout"]
+        end
+        if (type(b) ~= "string" and magazine_binder.is_carried_mag(b:id())) then
+            b_k = item_order["loadout"]
         end
     end
 
@@ -405,9 +416,9 @@ function sort_by_sizekind(t, a, b)
 					--\\ alphaptic order wins
 					if (a_sec == b_sec) then
 						--\\ better condition wins
-						if (type(t[a]) == "string") then return false end --true
+						if (type(a) == "string") then return false end --true
 
-						return t[a]:condition() > t[b]:condition()
+						return a:condition() > b:condition()
 					end
 
 					return a_sec < b_sec
@@ -455,9 +466,14 @@ function utils_ui.UICellContainer.FindFreeCell(self, obj, sec)
         sec = obj and obj:section()
     end
 
-	axis = utils_xml.get_item_axis(sec,1)
-	local w = axis.w
-	local h = axis.h
+	local w = ab_w[sec]
+	local h = ab_h[sec]
+    if ((not w) or (not h)) then
+        axis = utils_xml.get_item_axis(sec,1)
+        w = axis.w
+        h = axis.h
+    end
+
     -- Avoid icons that don't fit
     if w > self.cols then return false end
 
