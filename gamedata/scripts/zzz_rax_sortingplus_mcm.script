@@ -311,7 +311,7 @@ function sort_by_kind(t, a, b)
     local sec_a = a
     local sec_b = b
 
-    -- Normalize both a_val and b_val to be section strings.
+    -- Normalize both sec_a and sec_b to be section strings.
     if (type(sec_a) ~= "string") then
         sec_a = sec_a:section()
     end
@@ -370,24 +370,29 @@ function sort_by_sizekind(t, a, b)
     a = t[a]
     b = t[b]
 
- 	local a_o,b_o
-	if (type(a) == "string") then
-        sort_info(a, b)
-		a_o = item_order[SORTFAVS and favorite_itms[a] or SORTJUNK and junk_itms[a]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[b] or SORTJUNK and junk_itms[b]] or false
-    else
-        sort_info(a:section(), b:section())
-		a_o = item_order[SORTFAVS and favorite_itms[a:section()] or SORTJUNK and junk_itms[a:section()]] or false
-		b_o = item_order[SORTFAVS and favorite_itms[b:section()] or SORTJUNK and junk_itms[b:section()]] or false
-		
-        if magazine_binder then
-            if magazine_binder.is_carried_mag(a:id()) then
-                a_o = item_order["loadout"]
-            end
+    local sec_a = a
+    local sec_b = b
 
-            if magazine_binder.is_carried_mag(a:id()) then
-                b_o = item_order["loadout"]
-            end
+    -- Normalize both sec_a and sec_b to be section strings.
+    if (type(sec_a) ~= "string") then
+        sec_a = sec_a:section()
+    end
+    if (type(sec_b) ~= "string") then
+        sec_b = sec_b:section()
+    end
+
+    local a_w, a_h, a_k = get_sort_info(sec_a)
+    local b_w, b_h, b_k = get_sort_info(sec_b)
+
+    local a_o = item_order[SORTFAVS and favorite_itms[sec_a] or SORTJUNK and junk_itms[sec_a]] or false
+    local b_o = item_order[SORTFAVS and favorite_itms[sec_b] or SORTJUNK and junk_itms[sec_b]] or false
+
+    if (magazine_binder) then
+        if (type(a) ~= "string" and magazine_binder.is_carried_mag(a:id())) then
+            a_k = item_order["loadout"]
+        end
+        if (type(b) ~= "string" and magazine_binder.is_carried_mag(b:id())) then
+            b_k = item_order["loadout"]
         end
     end
 
